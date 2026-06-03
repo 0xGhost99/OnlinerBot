@@ -1,11 +1,11 @@
 import time
 import random
 import threading
+import os
 from flask import Flask
 from javascript import require, On, AsyncTask
 
 # --- 1. CONFIGURAZIONE SERVER WEB PER RENDER ---
-# Render ha bisogno di un server web attivo, altrimenti spegne l'applicazione.
 app = Flask(__name__)
 
 @app.route('/')
@@ -13,23 +13,27 @@ def home():
     return "Il bot di Minecraft è attivo e funzionante!", 200
 
 def run_web_server():
-    # Render assegna automaticamente una porta tramite la variabile d'ambiente PORT
-    import os
     port = int(os.environ.get("PORT", 8080))
     app.run(host='0.0.0.0', port=port)
 
 
-# --- 2. CONFIGURAZIONE BOT MINECRAFT ---
+# --- 2. CONFIGURAZIONE BOT MINECRAFT (DA VARIABILI D'AMBIENTE) ---
 mineflayer = require('mineflayer')
 
+# Leggiamo i dati impostati su Render. Se non li trova, usa dei valori di default.
 BOT_OPTIONS = {
-    'host': 'IP_DEL_TUO_SERVER',  # Cambia con l'IP del tuo server
-    'port': 25565,                 
-    'username': 'Python_AFK_Bot',  
+    'host': os.environ.get('MINECRAFT_HOST'),
+    'port': int(os.environ.get('MINECRAFT_PORT', 25565)),
+    'username': os.environ.get('MINECRAFT_USERNAME', 'Python_AFK_Bot')
 }
 
 def create_bot():
-    print("Avvio del bot in corso...")
+    # Controllo di sicurezza: se non hai inserito l'IP su Render, ferma il bot
+    if not BOT_OPTIONS['host']:
+        print("⚠️ ERRORE: Non hai impostato la variabile MINECRAFT_HOST su Render!")
+        return
+
+    print(f"Avvio del bot verso {BOT_OPTIONS['host']}:{BOT_OPTIONS['port']}...")
     bot = mineflayer.createBot(BOT_OPTIONS)
 
     @On(bot, 'spawn')
@@ -59,16 +63,13 @@ def create_bot():
     def on_error(this, err):
         print(f"Errore: {err}")
 
-# --- 3. AVVIO DI ENTRAMBI I SERVIZI ---
+# --- 3. AVVIO DEI SERVIZI ---
 if __name__ == "__main__":
-    # Avvia il server web in un thread separato in background
     web_thread = threading.Thread(target=run_web_server)
     web_thread.daemon = True
     web_thread.start()
 
-    # Avvia il bot di Minecraft
     create_bot()
 
-    # Mantiene il processo principale attivo
     while True:
         time.sleep(1)
