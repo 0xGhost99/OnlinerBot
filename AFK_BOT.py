@@ -1,16 +1,31 @@
 import time
 import random
+import threading
+from flask import Flask
 from javascript import require, On, AsyncTask
 
-# Importiamo mineflayer tramite il bridge javascript
+# --- 1. CONFIGURAZIONE SERVER WEB PER RENDER ---
+# Render ha bisogno di un server web attivo, altrimenti spegne l'applicazione.
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "Il bot di Minecraft è attivo e funzionante!", 200
+
+def run_web_server():
+    # Render assegna automaticamente una porta tramite la variabile d'ambiente PORT
+    import os
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host='0.0.0.0', port=port)
+
+
+# --- 2. CONFIGURAZIONE BOT MINECRAFT ---
 mineflayer = require('mineflayer')
 
-# Configurazione del bot
 BOT_OPTIONS = {
     'host': 'IP_DEL_TUO_SERVER',  # Cambia con l'IP del tuo server
-    'port': 25565,                 # Cambia la porta se necessario
-    'username': 'Python_AFK_Bot',  # Nome del bot
-    # 'version': '1.20.1'         # Togli il commento (#) se vuoi forzare una versione
+    'port': 25565,                 
+    'username': 'Python_AFK_Bot',  
 }
 
 def create_bot():
@@ -21,33 +36,22 @@ def create_bot():
     def on_spawn(*args):
         print(f"[{bot.username}] Entrato nel server con successo!")
         
-        # Avviamo il loop del movimento in un thread separato (asincrono)
         @AsyncTask(start=True)
         def move_loop(task):
             actions = ['forward', 'back', 'jump']
-            
             while True:
-                # Se il bot è stato disconnesso nel frattempo, ferma il loop
                 if not bot or not bot.entity:
                     break
-                    
-                # Sceglie un'azione casuale
                 random_action = random.choice(actions)
-                
-                # Attiva il movimento
                 bot.setControlState(random_action, True)
-                time.sleep(1) # Muoviti per 1 secondo
-                
-                # Ferma il movimento
+                time.sleep(1)
                 if bot and bot.entity:
                     bot.setControlState(random_action, False)
-                
-                # Aspetta 5 secondi prima del prossimo movimento
                 time.sleep(5)
 
     @On(bot, 'end')
     def on_end(*args):
-        print("Il bot è stato disconnesso. Tentativo di riconnessione in 10 secondi...")
+        print("Il bot è stato disconnesso. Riconnessione in 10 secondi...")
         time.sleep(10)
         create_bot()
 
@@ -55,9 +59,16 @@ def create_bot():
     def on_error(this, err):
         print(f"Errore: {err}")
 
-# Avvia il bot per la prima volta
-create_bot()
+# --- 3. AVVIO DI ENTRAMBI I SERVIZI ---
+if __name__ == "__main__":
+    # Avvia il server web in un thread separato in background
+    web_thread = threading.Thread(target=run_web_server)
+    web_thread.daemon = True
+    web_thread.start()
 
-# Mantiene il programma Python attivo in background
-while True:
-    time.sleep(1)
+    # Avvia il bot di Minecraft
+    create_bot()
+
+    # Mantiene il processo principale attivo
+    while True:
+        time.sleep(1)
